@@ -1,0 +1,51 @@
+{
+  "name": "localchat",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Fully local, offline-first chat app on top of Ollama",
+  "scripts": {
+    "start": "node scripts/start.mjs",
+    "dev": "concurrently -k -n server,web -c blue,green \"tsx watch server/index.ts\" \"vite --config web/vite.config.ts\"",
+    "build": "vite build --config web/vite.config.ts",
+    "typecheck": "tsc -p server/tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/multipart": "^10.1.10",
+    "@fastify/static": "^11.0.0",
+    "@fontsource-variable/inter": "^5.3.2",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.10",
+    "highlight.js": "^11.13.0",
+    "katex": "^0.19.1",
+    "lucide-react": "^1.94.0",
+    "mammoth": "^1.13.1",
+    "pdf-parse": "^2.4.5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "rehype-highlight": "^7.0.2",
+    "rehype-katex": "^7.0.1",
+    "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "autoprefixer": "^10.7.1",
+    "concurrently": "^10.1.0",
+    "postcss": "^8.5.35",
+    "tailwindcss": "^3.4.19",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^3.2.7"
+  }
+}
