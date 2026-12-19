@@ -7,6 +7,7 @@ const DEFAULTS: AppSettings = {
   defaultNumCtx: 8192,
   globalSystemPrompt: '',
   theme: 'system',
+  artifactReview: true,
 };
 
 export function getSetting<T>(db: DB, key: string, fallback: T): T {

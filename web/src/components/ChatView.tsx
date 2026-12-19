@@ -6,6 +6,7 @@ import { MessageItem } from './MessageItem';
 import { Composer } from './Composer';
 import { ModelPicker } from './ModelPicker';
 import { ChatSettingsButton } from './ChatSettings';
+import { ArtifactPanel } from './ArtifactPanel';
 
 function TitleEditor() {
   const chat = useStore((s) => s.chat);
@@ -75,6 +76,7 @@ export function ChatView() {
   };
 
   return (
+    <div className="flex h-full min-w-0 flex-1">
     <div className="flex h-full min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-1 border-b border-line/60 px-3">
         {!sidebarOpen && <button className="icon-btn" aria-label="Open sidebar" onClick={() => setSidebar(true)}><PanelLeft className="h-4 w-4" /></button>}
@@ -129,6 +131,8 @@ export function ChatView() {
       </div>
       {messages.length === 0 && chatError && <div className="mx-auto mb-2 max-w-3xl px-4 text-sm text-danger" role="alert">{chatError}</div>}
       <Composer autoFocusKey={chat?.id ?? 'new'} />
+    </div>
+    <ArtifactPanel />
     </div>
   );
 }

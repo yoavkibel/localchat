@@ -126,7 +126,7 @@ export const MessageItem = memo(function MessageItem({ m, isLast, streaming, sta
           ))}
         </div>
       )}
-      {m.content && <Markdown text={m.content} />}
+      {m.content && <Markdown text={m.content} messageId={m.id} />}
       {m.error && (
         <div className="mt-2 flex items-start gap-2 rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger" role="alert">
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />

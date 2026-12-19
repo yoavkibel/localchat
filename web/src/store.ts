@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { Attachment, Chat, ChatWithMessages, HealthStatus, InstalledModel, Message, Project, AppSettings } from '@shared/types';
 import { api, streamPost, ApiError } from './api';
+import { extractArtifacts } from '@shared/artifacts';
 
 export type View =
   | { kind: 'chat'; id: string | null; projectId?: string | null }
@@ -30,6 +31,8 @@ interface State {
   toasts: Toast[];
   abort: AbortController | null;
   draftModel: string | null;
+  /** artifact shown in the side panel: nth artifact of a message */
+  artifact: { messageId: string; index: number } | null;
 
   boot: () => Promise<void>;
   refreshModels: () => Promise<void>;
@@ -45,6 +48,7 @@ interface State {
   patchChat: (patch: Record<string, unknown>) => Promise<void>;
   setTheme: (t: AppSettings['theme']) => Promise<void>;
   setDraftModel: (m: string | null) => void;
+  openArtifact: (sel: { messageId: string; index: number } | null) => void;
 }
 
 let toastId = 1;
@@ -72,6 +76,7 @@ export const useStore = create<State>((set, get) => ({
   toasts: [],
   abort: null,
   draftModel: null,
+  artifact: null,
 
   async boot() {
     set({ healthLoading: true });
@@ -124,7 +129,7 @@ export const useStore = create<State>((set, get) => ({
       // leaving a chat mid-stream: stop it cleanly so nothing is lost (partial text is saved)
       get().stop();
     }
-    set({ view: v, chatError: null, draftModel: null });
+    set({ view: v, chatError: null, draftModel: null, ...(v.kind === 'chat' && v.id === get().chat?.id ? {} : { artifact: null }) });
     if (v.kind === 'chat') {
       if (v.id) await get().loadChat(v.id);
       else set({ chat: null });
@@ -214,6 +219,17 @@ export const useStore = create<State>((set, get) => ({
           } else if (ev === 'thinking') {
             bufT += data.c;
             schedule();
+          } else if (ev === 'reset') {
+            // the server is replacing the draft (self-review): drop what we showed so far
+            bufC = '';
+            if (raf) { cancelAnimationFrame(raf); raf = 0; }
+            set((st) => {
+              if (!st.chat || st.chat.id !== chatId) return st;
+              const msgs = st.chat.messages.slice();
+              const last = msgs[msgs.length - 1];
+              if (last?.role === 'assistant') msgs[msgs.length - 1] = { ...last, content: '' };
+              return { chat: { ...st.chat, messages: msgs }, statusText: data.status ?? '' };
+            });
           } else if (ev === 'status') {
             set({ statusText: data.text });
           } else if (ev === 'sources') {
@@ -232,7 +248,11 @@ export const useStore = create<State>((set, get) => ({
               if (!st.chat || st.chat.id !== chatId) return st;
               const msgs = st.chat.messages.slice();
               msgs[msgs.length - 1] = data.message;
-              return { chat: { ...st.chat, messages: msgs } };
+              const arts = extractArtifacts(data.message.content).filter((a) => a.complete);
+              return {
+                chat: { ...st.chat, messages: msgs },
+                ...(arts.length ? { artifact: { messageId: data.message.id as string, index: arts.length - 1 } } : {}),
+              };
             });
           }
         },
@@ -284,6 +304,10 @@ export const useStore = create<State>((set, get) => ({
     const updated = await api.patchChat(chat.id, patch);
     set((s) => ({ chat: s.chat ? { ...s.chat, ...updated } : s.chat }));
     void get().refreshChats();
+  },
+
+  openArtifact(sel) {
+    set({ artifact: sel });
   },
 
   setDraftModel(m) {

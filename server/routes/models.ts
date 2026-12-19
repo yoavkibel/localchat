@@ -126,6 +126,7 @@ export function registerModelRoutes(app: FastifyInstance, db: DB): void {
         defaultNumCtx: z.number().int().min(512).max(262144).optional(),
         globalSystemPrompt: z.string().max(20000).optional(),
         theme: z.enum(['system', 'light', 'dark']).optional(),
+        artifactReview: z.boolean().optional(),
       })
       .parse(req.body);
     return patchSettings(db, patch);

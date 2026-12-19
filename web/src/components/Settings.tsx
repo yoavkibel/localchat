@@ -216,6 +216,11 @@ function GeneralTab() {
           <input className="input" type="number" min={512} step={1024} value={local.defaultNumCtx} onChange={(e) => setLocal({ ...local, defaultNumCtx: Number(e.target.value) })} onBlur={() => save({ defaultNumCtx: Math.max(512, local.defaultNumCtx) })} /></label>
         <label className="block max-w-xl text-sm"><span className="mb-1 block font-medium">Global system prompt</span>
           <textarea className="input min-h-[90px]" value={local.globalSystemPrompt} onChange={(e) => setLocal({ ...local, globalSystemPrompt: e.target.value })} onBlur={() => save({ globalSystemPrompt: local.globalSystemPrompt })} /></label>
+        <label className="flex max-w-xl items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={local.artifactReview} onChange={(e) => { setLocal({ ...local, artifactReview: e.target.checked }); save({ artifactReview: e.target.checked }); }} />
+          <span><span className="block font-medium">Self-review generated pages</span>
+            <span className="text-muted">After the model writes an HTML page, it re-checks its own work for stubs and bugs and rewrites it before the result is final. Better pages, about twice the wait.</span></span>
+        </label>
       </section>
       <section>
         <h2 className="mb-1 text-lg font-semibold">Your data</h2>

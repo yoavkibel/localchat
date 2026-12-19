@@ -42,6 +42,7 @@ For a Dock icon, open http://127.0.0.1:3000 in Chrome or Edge, then use the menu
 - Context meter. When the window is nearly full the oldest turns are dropped (never the system prompt), or you can summarize them with one click.
 - Projects: instructions, default model, knowledge files (txt, md, pdf, docx, csv, source code). See Retrieval below.
 - Attachments per message. Images are enabled only for models that report `vision` via `/api/show`.
+- Artifacts: ask for a game, app, tool or visualization and the reply shows a card that opens it live in a side panel (sandboxed iframe, no network by default). Preview/Code tabs, version picker across the chat, reload, copy, download, full screen, an "Ask to fix" button when the page throws, and a box to describe logic problems ("pieces are missing") that sends the model back to fix them. With Settings → "Self-review generated pages" on (default), the model proofreads its own page and rewrites it before the result is final. Works with any model that can write a single-file HTML page (```html block); the instruction is added to the system prompt in `shared/artifacts.ts`.
 - Model manager, command palette (Cmd+K), Cmd+N, light/dark/system theme, export/import.
 
 ## Retrieval

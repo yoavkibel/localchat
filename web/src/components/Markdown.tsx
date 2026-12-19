@@ -1,10 +1,12 @@
-import { memo, useState, type ReactNode, isValidElement } from 'react';
+import { memo, createContext, useContext, useMemo, useState, type ReactNode, isValidElement } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeHighlight from 'rehype-highlight';
-import { Copy, Check } from 'lucide-react';
+import { Copy, Check, AppWindow, ChevronRight } from 'lucide-react';
+import { extractArtifacts, type Artifact } from '@shared/artifacts';
+import { useStore } from '../store';
 
 function nodeText(n: ReactNode): string {
   if (typeof n === 'string') return n;
@@ -40,7 +42,37 @@ export function CopyButton({ text, label = 'Copy' }: { text: string; label?: str
   );
 }
 
+function ArtifactCard({ a, messageId, index }: { a: Artifact; messageId: string; index: number }) {
+  const sel = useStore((s) => s.artifact);
+  const open = useStore((s) => s.openArtifact);
+  const active = sel?.messageId === messageId && sel.index === index;
+  return (
+    <button
+      className={`my-3 flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left transition-colors hover:bg-fg/5 ${active ? 'border-accent' : 'border-line'}`}
+      onClick={() => open(active ? null : { messageId, index })}
+    >
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent"><AppWindow className="h-5 w-5" /></span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-sm font-medium">{a.title}</span>
+        <span className="block text-xs text-muted">{a.kind === 'svg' ? 'SVG' : 'HTML page'} · {a.code.split('\n').length} lines · {active ? 'open' : 'click to open'}</span>
+      </span>
+      <ChevronRight className="h-4 w-4 text-muted" />
+    </button>
+  );
+}
+
+const ArtifactCtx = createContext<{ arts: Artifact[]; messageId?: string }>({ arts: [] });
+
 function Pre({ children }: { children?: ReactNode }) {
+  const { arts, messageId } = useContext(ArtifactCtx);
+  const codeEl = isValidElement(children) ? (children as React.ReactElement<{ className?: string; children?: ReactNode }>) : null;
+  const text = nodeText(codeEl?.props.children ?? children).replace(/\n$/, '');
+  const index = messageId ? arts.findIndex((a) => a.complete && a.code.trim() === text.trim()) : -1;
+  if (index >= 0) return <ArtifactCard a={arts[index]} messageId={messageId as string} index={index} />;
+  return <CodePre>{children}</CodePre>;
+}
+
+function CodePre({ children }: { children?: ReactNode }) {
   const codeEl = isValidElement(children) ? (children as React.ReactElement<{ className?: string; children?: ReactNode }>) : null;
   const lang = /language-([\w-]+)/.exec(codeEl?.props.className ?? '')?.[1] ?? '';
   const text = nodeText(codeEl?.props.children ?? children).replace(/\n$/, '');
@@ -65,8 +97,10 @@ const components = {
   ),
 };
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, messageId }: { text: string; messageId?: string }) {
+  const ctx = useMemo(() => ({ arts: extractArtifacts(text), messageId }), [text, messageId]);
   return (
+    <ArtifactCtx.Provider value={ctx}>
     <div className="prose-chat">
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
@@ -76,6 +110,7 @@ export const Markdown = memo(function Markdown({ text }: { text: string }) {
         {normalizeMath(text)}
       </ReactMarkdown>
     </div>
+    </ArtifactCtx.Provider>
   );
 });
 

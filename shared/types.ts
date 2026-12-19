@@ -172,4 +172,6 @@ export interface AppSettings {
   defaultNumCtx: number;
   globalSystemPrompt: string;
   theme: 'system' | 'light' | 'dark';
+  /** after writing a page, have the model re-check it for stubs and bugs before showing the result */
+  artifactReview: boolean;
 }

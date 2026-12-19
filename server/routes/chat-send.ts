@@ -9,6 +9,7 @@ import { showModel, modelInfoNum, ollamaFetch, ndjson, friendlyError, OllamaErro
 import { trimToContext, type PromptMessage } from '../lib/context.js';
 import { retrieveForProject } from '../lib/retrieval.js';
 import { openSse } from '../lib/sse.js';
+import { extractArtifacts, ARTIFACT_PROMPT, REVIEW_PROMPT } from '../../shared/artifacts.js';
 
 const AttachmentSchema = z.object({
   name: z.string().max(300),
@@ -117,7 +118,7 @@ export function registerChatSend(app: FastifyInstance, repo: Repo): void {
 
       // ---- system prompt
       const base = chat.systemPrompt.trim() || project?.instructions.trim() || settings.globalSystemPrompt.trim();
-      let system = base;
+      let system = `${base}${base ? '\n\n' : ''}${ARTIFACT_PROMPT}`;
       if (chat.projectId && project) {
         const r = await retrieveForProject(db, project.id, lastUser.content, numCtx, (s) => sse.send('status', { text: s }));
         sources = r.sources;
@@ -142,37 +143,77 @@ export function registerChatSend(app: FastifyInstance, repo: Repo): void {
       }
       const trimmed = trimToContext(prompt, numCtx, 1024);
 
-      const res = await ollamaFetch('/api/chat', {
-        method: 'POST',
-        signal: sse.signal,
-        json: {
-          model,
-          stream: true,
-          messages: trimmed.messages,
-          options: { temperature, num_ctx: numCtx },
-          ...(caps.includes('thinking') ? { think: true } : {}),
-        },
-      });
-      for await (const ev of ndjson<OllamaChatChunk>(res)) {
-        if (ev.error) throw new OllamaError(ev.error, 'other');
-        if (ev.message?.thinking) {
-          thinking += ev.message.thinking;
-          sse.send('thinking', { c: ev.message.thinking });
+      let completionTokens = 0;
+      let evalNs = 0;
+      let promptTokens: number | undefined;
+      // One streamed generation; tokens are forwarded to the client and appended to `content`.
+      const runPass = async (messages: PromptMessage[]): Promise<string> => {
+        let out = '';
+        const res = await ollamaFetch('/api/chat', {
+          method: 'POST',
+          signal: sse.signal,
+          json: {
+            model,
+            stream: true,
+            messages,
+            options: { temperature, num_ctx: numCtx },
+            ...(caps.includes('thinking') ? { think: true } : {}),
+          },
+        });
+        for await (const ev of ndjson<OllamaChatChunk>(res)) {
+          if (ev.error) throw new OllamaError(ev.error, 'other');
+          if (ev.message?.thinking) {
+            thinking += ev.message.thinking;
+            sse.send('thinking', { c: ev.message.thinking });
+          }
+          if (ev.message?.content) {
+            out += ev.message.content;
+            content += ev.message.content;
+            sse.send('token', { c: ev.message.content });
+          }
+          if (ev.done) {
+            completionTokens += ev.eval_count ?? estimateTokens(out);
+            evalNs += ev.eval_duration ?? 0;
+            promptTokens ??= ev.prompt_eval_count;
+          }
         }
-        if (ev.message?.content) {
-          content += ev.message.content;
-          sse.send('token', { c: ev.message.content });
-        }
-        if (ev.done) {
-          const evalCount = ev.eval_count ?? estimateTokens(content);
-          const evalNs = ev.eval_duration ?? 0;
-          stats = {
-            promptTokens: ev.prompt_eval_count,
-            completionTokens: evalCount,
-            tokensPerSec: evalNs > 0 ? Math.round((evalCount / (evalNs / 1e9)) * 10) / 10 : undefined,
-            durationMs: Date.now() - started,
-            trimmed: trimmed.trimmedTurns || undefined,
-          };
+        return out;
+      };
+      const finishStats = () => {
+        stats = {
+          promptTokens,
+          completionTokens,
+          tokensPerSec: evalNs > 0 ? Math.round((completionTokens / (evalNs / 1e9)) * 10) / 10 : undefined,
+          durationMs: Date.now() - started,
+          trimmed: trimmed.trimmedTurns || undefined,
+        };
+      };
+
+      const draft = await runPass(trimmed.messages);
+      finishStats();
+
+      // Self-review: if the draft is a runnable page, have the model proofread it and keep the corrected version.
+      if (settings.artifactReview && extractArtifacts(draft).some((a) => a.complete)) {
+        sse.send('reset', { status: 'Reviewing the page for bugs…' });
+        const draftContent = content;
+        content = '';
+        try {
+          const reviewed = await runPass([...trimmed.messages, { role: 'assistant', content: draft }, { role: 'user', content: REVIEW_PROMPT }]);
+          if (!extractArtifacts(reviewed).some((a) => a.complete)) throw new Error('review returned no page');
+          finishStats();
+        } catch (e) {
+          if (sse.signal.aborted || (e as Error).name === 'AbortError') {
+            // stopped mid-review: fall back to the finished draft rather than a half-written rewrite
+            content = draftContent;
+            sse.send('reset', { status: '' });
+            sse.send('token', { c: draftContent });
+            throw e;
+          }
+          // review failed or came back empty: keep the draft
+          content = draftContent;
+          sse.send('reset', { status: '' });
+          sse.send('token', { c: draftContent });
+          req.log.warn({ err: e }, 'artifact review failed; kept draft');
         }
       }
     } catch (e) {
